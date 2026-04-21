@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cardiac Decision Model</title>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,300;0,400;0,600;1,300&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #0b0f19;
+  --surf:     #111827;
+  --surf2:    #1a2332;
+  --border:   #1e2a3a;
+  --border2:  #2d3f57;
+  --text:     #d1dbe8;
+  --dim:      #5a6f85;
+  --faint:    #253040;
+  --accent:   #38bdf8;
+  --mono:     'Space Mono', monospace;
+  --serif:    'Spectral', serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 14px;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 11px 24px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: linear-gradient(90deg, #0b0f19 0%, #0f172a 100%);
+}
+header h1 {
+  font-family: var(--serif);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+header h1 span { color: var(--accent); }
+.vtag {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  color: var(--faint);
+  border: 1px solid var(--border);
+  padding: 2px 7px;
+  letter-spacing: 0.1em;
+}
+
+/* ── Layout ── */
+.app {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── Sidebar ── */
+.sidebar {
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+  background: rgba(17,24,39,0.5);
+}
+.sb-section {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sb-label {
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 9px;
+}
+
+/* Condition buttons */
+.cond-btn {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 7px 10px;
+  color: var(--dim);
+  font-family: var(--serif);
+  font-size: 0.8rem;
+  cursor: pointer;
+  margin-bottom: 4px;
+  transition: all 0.12s;
+  display: block;
+  line-height: 1.2;
+}
+.cond-btn small {
+  display: block;
+  font-size: 0.62rem;
+  color: #3a5068;
+  font-style: italic;
+  margin-top: 1px;
+}
+.cond-btn:hover { border-color: var(--border2); color: var(--text); }
+.cond-btn.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(56,189,248,0.07);
+}
+.cond-btn.active small { color: var(--dim); }
+
+/* Arm toggles */
+.arm-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  cursor: pointer;
+}
+.arm-toggle input { display: none; }
+.arm-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  opacity: 0.35;
+  transition: opacity 0.15s;
+}
+.arm-toggle.checked .arm-swatch { opacity: 1; }
+.arm-toggle-label {
+  font-size: 0.78rem;
+  color: var(--dim);
+  font-family: var(--serif);
+  transition: color 0.15s;
+}
+.arm-toggle.checked .arm-toggle-label { color: var(--text); }
+
+/* Risk modifier toggles */
+.mod-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+.mod-row label {
+  font-size: 0.73rem;
+  font-style: italic;
+  color: var(--dim);
+  cursor: pointer;
+  line-height: 1.3;
+}
+.tog-switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.tog-switch input { display: none; }
+.tog-track {
+  position: absolute;
+  inset: 0;
+  background: var(--border2);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+.tog-switch input:checked + .tog-track { background: #6366f1; }
+.tog-track::after {
+  content: '';
+  position: absolute;
+  width: 10px; height: 10px;
+  left: 3px; top: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.18s;
+}
+.tog-switch input:checked + .tog-track::after { transform: translateX(12px); }
+
+/* Controls */
+.year-disp {
+  font-family: var(--mono);
+  font-size: 1.8rem;
+  color: var(--accent);
+  text-align: center;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  margin-bottom: 8px;
+  line-height: 1;
+}
+.year-disp small {
+  font-size: 0.45rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--dim);
+  display: block;
+  margin-top: 3px;
+}
+
+input[type=range] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  height: 3px;
+}
+.sl-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.sl-row span {
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  color: var(--dim);
+  display: flex;
+  justify-content: space-between;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+.btn {
+  padding: 7px;
+  border: 1px solid var(--border2);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.btn:hover { background: rgba(255,255,255,0.05); border-color: var(--accent); color: var(--accent); }
+.btn.primary {
+  background: var(--accent);
+  color: #0b0f19;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.btn.primary:hover { background: #7dd3fc; }
+.btn.ghost { border-color: var(--border); color: var(--dim); }
+.btn.ghost:hover { border-color: var(--border2); color: var(--text); }
+
+/* ── Main area ── */
+.main {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px;
+  gap: 12px;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+}
+
+/* Chart */
+.chart-wrap {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surf);
+  padding: 12px 14px 10px;
+  flex-shrink: 0;
+}
+.chart-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.chart-hdr > span {
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+.view-tog {
+  display: flex;
+  gap: 4px;
+}
+.vtog {
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.vtog.active { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.07); }
+
+.chart-canvas-wrap {
+  position: relative;
+  height: 195px;
+}
+
+/* Arm cards */
+.arm-grid {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+}
+/* columns set by JS based on arm count */
+
+.arm-card {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surf);
+  overflow: hidden;
+  min-width: 0;
+}
+.arm-card-head {
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.arm-card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.arm-card-name { font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.04em; color: var(--text); font-weight: 700; }
+.arm-card-src { margin-left: auto; font-family: var(--mono); font-size: 0.5rem; color: var(--dim); text-align: right; }
+
+.arm-card-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+
+.stat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.stat-label { font-family: var(--mono); font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); flex-shrink: 0; }
+.stat-val { font-family: var(--mono); font-size: 0.78rem; color: var(--text); }
+.stat-val.warn { color: #f87171; }
+.stat-val.good { color: #34d399; }
+.stat-val.note { color: #fbbf24; }
+
+.prob-bars { display: flex; gap: 2px; height: 8px; border-radius: 2px; overflow: hidden; margin-top: 4px; }
+.pb-seg { transition: width 0.35s ease; }
+
+.bar-legend { display: flex; gap: 10px; margin-top: 3px; }
+.bl-item { display: flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 0.48rem; color: var(--dim); letter-spacing: 0.04em; }
+.bl-swatch { width: 6px; height: 6px; border-radius: 1px; }
+
+
+/* Sources bar */
+.sources {
+  border-top: 1px solid var(--border);
+  padding: 6px 18px;
+  font-family: var(--mono);
+  font-size: 0.5rem;
+  color: var(--faint);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+  background: rgba(0,0,0,0.2);
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Cardiac <span>Decision</span> Model</h1>
+  </div>
+  <span class="vtag">v2.0 · 2025</span>
+</header>
+
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="sb-section">
+      <div class="sb-label">Clinical Scenario</div>
+      <div id="condBtns"></div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-label">Active Arms</div>
+      <div id="armToggles"></div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-label">Risk Factors</div>
+      <div class="mod-row">
+        <label for="m-age">Age &gt;70 (mortality ×1.35)</label>
+        <label class="tog-switch"><input type="checkbox" id="m-age"><span class="tog-track"></span></label>
+      </div>
+      <div class="mod-row">
+        <label for="m-dm">Diabetes (periop risk ×1.25)</label>
+        <label class="tog-switch"><input type="checkbox" id="m-dm"><span class="tog-track"></span></label>
+      </div>
+      <div class="mod-row">
+        <label for="m-ckd">Renal failure (periop mort ×1.5)</label>
+        <label class="tog-switch"><input type="checkbox" id="m-ckd"><span class="tog-track"></span></label>
+      </div>
+      <div class="mod-row">
+        <label for="m-rx">Guideline-directed meds (annual mort ×0.85)</label>
+        <label class="tog-switch"><input type="checkbox" id="m-rx"><span class="tog-track"></span></label>
+      </div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-label">Timeline</div>
+      <div class="year-disp" id="yearDisp">0<small>Year</small></div>
+      <input type="range" id="yearSlider" min="0" max="10" value="0" step="1">
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn primary" id="btnPlay">▶ Play</button>
+        <button class="btn ghost" id="btnReset">↺ Reset</button>
+      </div>
+      <div class="sl-row">
+        <span><span>Horizon</span><span id="horizLabel">10 yrs</span></span>
+        <input type="range" id="horizSlider" min="5" max="20" value="10" step="1">
+      </div>
+      <div class="sl-row">
+        <span><span>Speed</span><span id="speedLabel">600ms</span></span>
+        <input type="range" id="speedSlider" min="200" max="1400" value="600" step="100">
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="chart-wrap">
+      <div class="chart-hdr">
+        <span id="chartTitle">Total survival over time</span>
+        <div class="view-tog">
+          <button class="vtog active" data-v="survival">Total Survival</button>
+          <button class="vtog" data-v="stable">Good Function</button>
+          <button class="vtog" data-v="chronic">Chronic Complication</button>
+          <button class="vtog" data-v="repeat">Repeat Intervention</button>
+          <button class="vtog" data-v="death">Death by Year t</button>
+          <button class="vtog" data-v="event">Event This Year</button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="mainChart"></canvas>
+      </div>
+    </div>
+
+    <div class="arm-grid" id="armGrid"></div>
+  </main>
+</div>
+
+<div class="sources" id="srcBar"></div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// Clinical data
+// States per arm: 0 = Stable/Good, 1 = Deteriorated, 2 = Dead
+// Matrix rows sum to 1 (annual cycle post-periop)
+// Sources: STICH, COURAGE, PARTNER, COMPANION, REMATCH, Bloom 2025
+// ─────────────────────────────────────────────────────────────
+
+const CONDITIONS = [
+  {
+    id: 'icm',
+    label: 'Ischemic CM',
+    full: 'Ischemic Cardiomyopathy',
+    sub: 'LVEF <35%, multivessel CAD',
+    ref: 'STICH/STICHES (NEJM 2011/2016) · Bloom et al. Eur Heart J 2025',
+    arms: [
+      {
+        id: 'cabg', label: 'CABG + OMT', color: '#60a5fa',
+        // 30-day: mortality 2.5%, disabling stroke ~1% → deteriorated
+        periop: { dead: 0.025, det: 0.010 },
+        // Annual after periop: stable [→stable, →det, →dead]
+        // From STICH: 10yr CABG survival ~41% → annual mort ~8.8%/yr
+        matrix: [
+          [0.852, 0.060, 0.088],
+          [0.020, 0.830, 0.150],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'HR 0.84 vs medical (STICH 10y) · HR 0.59 vs PCI (registry)',
+        src: 'STICHES NEJM 2016 · Bloom 2025',
+        note: 'Periop stroke high (aOR 19.6× vs PCI). Long-term survival advantage over both PCI and medical therapy in severe ICM.'
+      },
+      {
+        id: 'pci', label: 'PCI + OMT', color: '#34d399',
+        // Lower periop risk but less complete revascularization
+        periop: { dead: 0.010, det: 0.006 },
+        // From registry HR 0.59 CABG vs PCI → PCI annual mort ~15%
+        matrix: [
+          [0.814, 0.070, 0.116],
+          [0.020, 0.800, 0.180],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'HR 1.69 vs CABG (10yr registry); HR~1.0 vs medical (short-term)',
+        src: 'Bloom et al. Eur Heart J 2025',
+        note: 'Lower perioperative risk. No long-term survival advantage over medical therapy in severe ICM. Incomplete revascularization common.'
+      },
+      {
+        id: 'med', label: 'Medical Therapy', color: '#fbbf24',
+        periop: { dead: 0, det: 0 },
+        // STICH medical 10yr: 66.1% dead → survival 33.9% → annual mort ~10.7%
+        matrix: [
+          [0.813, 0.080, 0.107],
+          [0.010, 0.830, 0.160],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: '10yr mortality 66.1% (STICH reference arm)',
+        src: 'STICH NEJM 2011',
+        note: 'No procedural risk. Progressive HF worsening common. CABG survival benefit emerges after ~5 years.'
+      }
+    ]
+  },
+  {
+    id: 'scad',
+    label: 'Stable CAD',
+    full: 'Stable Coronary Artery Disease',
+    sub: 'Multivessel disease, preserved EF',
+    ref: 'COURAGE trial (NEJM 2007)',
+    arms: [
+      {
+        id: 'pci', label: 'PCI + OMT', color: '#34d399',
+        periop: { dead: 0.004, det: 0.008 },
+        // COURAGE: 5yr mortality ~12% → annual ~2.6%
+        matrix: [
+          [0.940, 0.030, 0.030],
+          [0.050, 0.880, 0.070],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'HR 1.05 vs medical (NS) – no mortality benefit',
+        src: 'COURAGE NEJM 2007',
+        note: 'Improves angina symptoms but does not reduce death or MI vs medical therapy. Lines intentionally overlap with medical.'
+      },
+      {
+        id: 'med', label: 'Optimal Med. Therapy', color: '#fbbf24',
+        periop: { dead: 0, det: 0 },
+        // Same matrix as PCI (COURAGE showed equivalence)
+        matrix: [
+          [0.940, 0.030, 0.030],
+          [0.050, 0.880, 0.070],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: '5yr mortality ~12% (reference). Equivalent to PCI.',
+        src: 'COURAGE NEJM 2007',
+        note: 'Aspirin, statin, ACEi, beta-blocker. Landmark COURAGE showed no benefit of adding PCI.'
+      }
+    ]
+  },
+  {
+    id: 'as',
+    label: 'Severe AS',
+    full: 'Severe Aortic Stenosis',
+    sub: 'Symptomatic, high/intermediate surgical risk',
+    ref: 'PARTNER 1A & 1B (Lancet 2015)',
+    arms: [
+      {
+        id: 'tavr', label: 'TAVR', color: '#c084fc',
+        periop: { dead: 0.030, det: 0.015 },
+        // PARTNER 1A: TAVR 5yr survival 32.2% → annual mort post-periop ~18.5%
+        matrix: [
+          [0.795, 0.020, 0.185],
+          [0.015, 0.760, 0.225],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'HR 0.50 vs medical (inoperable) · HR 1.04 vs SAVR (high-risk, NS)',
+        src: 'PARTNER 1A/B Lancet 2015',
+        note: 'Higher paravalvular regurgitation (14% vs 1% SAVR) worsens late outcomes. Preferred for high/prohibitive surgical risk.'
+      },
+      {
+        id: 'savr', label: 'SAVR', color: '#f472b6',
+        periop: { dead: 0.040, det: 0.020 },
+        // PARTNER 1A: SAVR 5yr survival 37.6% → annual mort post-periop ~16.5%
+        matrix: [
+          [0.807, 0.028, 0.165],
+          [0.015, 0.760, 0.225],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'HR 1.04 vs TAVR (PARTNER 1A, NS). Slightly better durability.',
+        src: 'PARTNER 1A Lancet 2015',
+        note: 'Higher perioperative risk (bleeding, stroke, AKI). More durable valve. Preferred if lower surgical risk and longer life expectancy.'
+      },
+      {
+        id: 'med', label: 'Medical Management', color: '#fbbf24',
+        periop: { dead: 0, det: 0 },
+        // PARTNER 1B inoperable: 5yr mortality 93.6% → annual mort ~46%
+        matrix: [
+          [0.510, 0.030, 0.460],
+          [0.005, 0.350, 0.645],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: '5yr mortality 93.6% (inoperable cohort, PARTNER 1B)',
+        src: 'PARTNER 1B Lancet 2015',
+        note: 'Extremely poor prognosis without valve replacement. NNT~2-3 at 5yrs to prevent death with TAVR.'
+      }
+    ]
+  },
+  {
+    id: 'hf',
+    label: 'Advanced HF',
+    full: 'Advanced Heart Failure (NYHA III–IV)',
+    sub: 'NYHA class III–IV, LVEF <35%, LBBB',
+    ref: 'COMPANION trial (NEJM 2004)',
+    arms: [
+      {
+        id: 'crtd', label: 'CRT-D', color: '#22d3ee',
+        periop: { dead: 0.008, det: 0.015 },
+        // COMPANION: CRT-D HR 0.64 vs medical; if medical annual mort ~20%, CRT-D ~12.8%
+        matrix: [
+          [0.852, 0.020, 0.128],
+          [0.020, 0.790, 0.190],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'HR 0.64 vs medical therapy (p=0.003)',
+        src: 'COMPANION NEJM 2004',
+        note: '36% mortality reduction. Includes ICD protection against sudden cardiac death. Device complications ~2-3%/yr.'
+      },
+      {
+        id: 'crtp', label: 'CRT-P', color: '#a78bfa',
+        periop: { dead: 0.007, det: 0.012 },
+        // HR 0.76 vs medical → annual mort ~15.2%
+        matrix: [
+          [0.828, 0.020, 0.152],
+          [0.015, 0.800, 0.185],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'HR 0.76 vs medical therapy (p=0.059)',
+        src: 'COMPANION NEJM 2004',
+        note: '24% mortality reduction. No defibrillation capability vs CRT-D. Smaller device, fewer complications.'
+      },
+      {
+        id: 'med', label: 'Medical Therapy', color: '#fbbf24',
+        periop: { dead: 0, det: 0 },
+        // Reference arm COMPANION: annual mort ~20% in NYHA III-IV
+        matrix: [
+          [0.780, 0.020, 0.200],
+          [0.010, 0.640, 0.350],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: 'Reference. Annual mortality ~20% in NYHA III-IV.',
+        src: 'COMPANION NEJM 2004',
+        note: 'Optimal pharmacological therapy (ACEi/ARB, beta-blocker, MRA, SGLT2i). CRT-D adds significant survival benefit.'
+      }
+    ]
+  },
+  {
+    id: 'eshf',
+    label: 'End-Stage HF',
+    full: 'End-Stage Heart Failure (LVAD)',
+    sub: 'Refractory HF, LVAD candidate',
+    ref: 'REMATCH trial (NEJM 2001)',
+    arms: [
+      {
+        id: 'lvad', label: 'LVAD (Destination Rx)', color: '#f87171',
+        periop: { dead: 0.190, det: 0.080 },
+        // REMATCH: 1yr survival 52%, 2yr 23%. Post-periop annual mort ~42%
+        matrix: [
+          [0.520, 0.060, 0.420],
+          [0.010, 0.490, 0.500],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: '1yr survival 52% vs 25% medical · 2yr: 23% vs 8% (REMATCH)',
+        src: 'REMATCH NEJM 2001',
+        note: 'Periop mortality 19%. Ongoing device complications: thrombosis, stroke, infection ~10-20%/yr. Newer devices have better durability.'
+      },
+      {
+        id: 'med', label: 'Medical Therapy', color: '#fbbf24',
+        periop: { dead: 0, det: 0 },
+        // REMATCH: 1yr survival 25%, 2yr 8% → annual mort ~72%
+        matrix: [
+          [0.210, 0.070, 0.720],
+          [0.005, 0.295, 0.700],
+          [0.000, 0.000, 1.000]
+        ],
+        keystat: '1yr survival 25%, 2yr survival 8% (REMATCH reference)',
+        src: 'REMATCH NEJM 2001',
+        note: 'Extremely poor prognosis. LVAD provides significant but time-limited survival benefit with substantial device-related morbidity.'
+      }
+    ]
+  }
+];
+
+// ─────────────────────────────────────────────────────────────
+// App state
+// ─────────────────────────────────────────────────────────────
+let activeCondIdx = 0;
+let activeArmIds  = new Set();
+let chartView     = 'survival';
+let currentYear   = 0;
+let horizon       = 10;
+let playTimer     = null;
+let precomputed   = {};  // id → { history, events }
+
+// Modifier state
+const mods = { age: false, dm: false, ckd: false, rx: false };
+
+// ─────────────────────────────────────────────────────────────
+// Markov computation
+// ─────────────────────────────────────────────────────────────
+function matVec(vec, M) {
+  const out = new Array(M[0].length).fill(0);
+  for (let i = 0; i < vec.length; i++)
+    for (let j = 0; j < M[i].length; j++)
+      out[j] += vec[i] * M[i][j];
+  return out;
+}
+
+function armRepeatRate(arm) {
+  const map = {
+    cabg: 0.008, pci: 0.015, tavr: 0.012, savr: 0.008,
+    crtd: 0.007, crtp: 0.006, lvad: 0.030, med: 0.001
+  };
+  return map[arm.id] ?? 0.005;
+}
+
+function buildHybridModel(arm, matrix, periop) {
+  const repeatRate = armRepeatRate(arm);
+  const recoverRate = arm.id === 'lvad' ? 0.01 : arm.id.startsWith('crt') ? 0.05 : 0.03;
+  const goodStay = Math.max(0.45, matrix[0][0] - repeatRate);
+  const goodToChronic = Math.max(0.01, matrix[0][1]);
+  const goodToDeath = Math.max(0.001, matrix[0][2]);
+
+  const chronicToGood = recoverRate;
+  const chronicToRepeat = Math.max(0.004, repeatRate * 0.8);
+  const chronicToDeath = Math.max(0.01, matrix[1][2]);
+  const chronicToChronic = Math.max(0, 1 - chronicToGood - chronicToRepeat - chronicToDeath);
+
+  const repeatDeath = Math.min(0.25, periop.dead + 0.02);
+  const repeatChronic = Math.min(0.35, periop.det + 0.10);
+  const repeatAgain = Math.min(0.08, repeatRate * 1.5 + 0.01);
+  const repeatGood = Math.max(0, 1 - repeatDeath - repeatChronic - repeatAgain);
+
+  const P = [
+    [goodStay, goodToChronic, repeatRate, goodToDeath],
+    [chronicToGood, chronicToChronic, chronicToRepeat, chronicToDeath],
+    [repeatGood, repeatChronic, repeatAgain, repeatDeath],
+    [0, 0, 0, 1]
+  ];
+
+  const rowSums = P.map(row => row.reduce((a,b) => a+b, 0));
+  for (let i = 0; i < P.length; i++) P[i] = P[i].map(v => v / rowSums[i]);
+
+  const initial = [
+    Math.max(0, 1 - periop.dead - periop.det),
+    periop.det,
+    0,
+    periop.dead
+  ];
+  return { initial, matrix: P };
+}
+
+function applyMods(arm) {
+  // Deep copy matrix
+  const M = arm.matrix.map(r => [...r]);
+  let periop = { ...arm.periop };
+
+  // Age >70: bump annual death cols by 35%
+  if (mods.age) {
+    for (let i = 0; i < 2; i++) {
+      const extra = M[i][2] * 0.35;
+      M[i][2] += extra;
+      const nonDead = M[i][0] + M[i][1];
+      if (nonDead > 0) {
+        M[i][0] -= extra * (M[i][0] / nonDead);
+        M[i][1] -= extra * (M[i][1] / nonDead);
+      }
+    }
+  }
+
+  // Diabetes: periop risk up 25%
+  if (mods.dm) {
+    periop.dead = Math.min(periop.dead * 1.25, 0.5);
+    periop.det  = Math.min(periop.det  * 1.25, 0.3);
+  }
+
+  // Renal failure: periop mortality up 50%
+  if (mods.ckd) {
+    periop.dead = Math.min(periop.dead * 1.50, 0.6);
+  }
+
+  // Guideline meds: annual mort down 15%
+  if (mods.rx) {
+    for (let i = 0; i < 2; i++) {
+      const saved = M[i][2] * 0.15;
+      M[i][2] -= saved;
+      M[i][0] += saved;
+    }
+  }
+
+  // Renormalise rows
+  for (let i = 0; i < 3; i++) {
+    const s = M[i].reduce((a, b) => a + b, 0);
+    M[i] = M[i].map(v => v / s);
+  }
+
+  return { matrix: M, periop };
+}
+
+function precompute() {
+  precomputed = {};
+  const cond = CONDITIONS[activeCondIdx];
+  cond.arms.forEach(arm => {
+    const { matrix, periop } = applyMods(arm);
+    const hybrid = buildHybridModel(arm, matrix, periop);
+    let v = hybrid.initial.slice();
+    const history = [v.slice()];
+    const events = [[0,0,0]];
+    for (let y = 1; y <= horizon; y++) {
+      const next = matVec(v, hybrid.matrix);
+      const deathThisYear = Math.max(0, next[3] - v[3]);
+      const repeatThisYear = v[0] * hybrid.matrix[0][2] + v[1] * hybrid.matrix[1][2] + v[2] * hybrid.matrix[2][2];
+      const compThisYear = v[0] * hybrid.matrix[0][1] + v[2] * hybrid.matrix[2][1];
+      events.push([deathThisYear, compThisYear, repeatThisYear]);
+      history.push(next.slice());
+      v = next;
+    }
+    precomputed[arm.id] = { history, events, periop, hybrid };
+  });
+}
+
+function metricValue(bundle, yr, metric) {
+  const v = bundle.history[Math.min(yr, bundle.history.length - 1)];
+  const e = bundle.events[Math.min(yr, bundle.events.length - 1)] || [0,0,0];
+  switch (metric) {
+    case 'survival': return v[0] + v[1] + v[2];
+    case 'stable': return v[0];
+    case 'chronic': return v[1];
+    case 'repeat': return v[2];
+    case 'death': return v[3];
+    case 'event': return e[0] + e[1] + e[2];
+    default: return v[0] + v[1] + v[2];
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Chart
+// ─────────────────────────────────────────────────────────────
+let chart = null;
+
+function chartTitleFor(view) {
+  return {
+    survival: 'Total survival over time',
+    stable: 'Good function over time',
+    chronic: 'Chronic complication over time',
+    repeat: 'Repeat intervention over time',
+    death: 'Death by year t',
+    event: 'Event this year'
+  }[view] || 'Total survival over time';
+}
+
+function chartYAxisLabel(view) {
+  return {
+    survival: 'Alive (%)',
+    stable: 'Good Function (%)',
+    chronic: 'Chronic Complication (%)',
+    repeat: 'Repeat Intervention (%)',
+    death: 'Dead by Year t (%)',
+    event: 'Event This Year (%)'
+  }[view] || 'Alive (%)';
+}
+
+function initChart() {
+  if (chart) { chart.destroy(); chart = null; }
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  const cond = CONDITIONS[activeCondIdx];
+
+  const datasets = cond.arms
+    .filter(a => activeArmIds.has(a.id))
+    .map(arm => {
+      const bundle = precomputed[arm.id];
+      const vals = Array.from({ length: horizon + 1 }, (_, i) => parseFloat((metricValue(bundle, i, chartView) * 100).toFixed(1)));
+      return {
+        label: arm.label,
+        data: vals.slice(0, currentYear + 1),
+        borderColor: arm.color,
+        backgroundColor: arm.color + '15',
+        borderWidth: 2,
+        pointRadius: 2,
+        pointHoverRadius: 5,
+        tension: 0.25,
+        fill: false,
+      };
+    });
+
+  const labels = Array.from({ length: horizon + 1 }, (_, i) => i);
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      animation: false,
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: {
+            color: '#5a6f85',
+            font: { family: 'Space Mono', size: 9 },
+            boxWidth: 10,
+            padding: 10,
+            usePointStyle: true,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#111827',
+          borderColor: '#1e2a3a',
+          borderWidth: 1,
+          titleFont: { family: 'Space Mono', size: 9 },
+          bodyFont: { family: 'Space Mono', size: 9 },
+          titleColor: '#d1dbe8',
+          bodyColor: '#5a6f85',
+          callbacks: {
+            label: c => ` ${c.dataset.label}: ${c.raw}%`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#1a2332' },
+          ticks: { color: '#3a5068', font: { family: 'Space Mono', size: 9 } },
+          title: { display: true, text: 'Year', color: '#3a5068', font: { family: 'Space Mono', size: 9 } }
+        },
+        y: {
+          min: 0, max: 100,
+          grid: { color: '#1a2332' },
+          ticks: { color: '#3a5068', font: { family: 'Space Mono', size: 9 }, callback: v => v + '%' },
+          title: { display: true, text: chartYAxisLabel(chartView), color: '#3a5068', font: { family: 'Space Mono', size: 9 } }
+        }
+      }
+    }
+  });
+}
+
+// Push data up to currentYear without re-creating chart
+function updateChartToYear(yr) {
+  if (!chart) return;
+  const cond = CONDITIONS[activeCondIdx];
+  let di = 0;
+  cond.arms.forEach(arm => {
+    if (!activeArmIds.has(arm.id)) return;
+    const bundle = precomputed[arm.id];
+    const vals = Array.from({ length: yr + 1 }, (_, i) => parseFloat((metricValue(bundle, i, chartView) * 100).toFixed(1)));
+    if (chart.data.datasets[di]) {
+      chart.data.datasets[di].data = vals;
+    }
+    di++;
+  });
+  chart.update('none');
+}
+
+// ─────────────────────────────────────────────────────────────
+// Arm cards
+// ─────────────────────────────────────────────────────────────
+function renderCards() {
+  const grid = document.getElementById('armGrid');
+  const cond = CONDITIONS[activeCondIdx];
+  const visible = cond.arms.filter(a => activeArmIds.has(a.id));
+  grid.style.gridTemplateColumns = `repeat(${visible.length}, minmax(0, 1fr))`;
+  grid.innerHTML = '';
+
+  visible.forEach(arm => {
+    const bundle = precomputed[arm.id];
+    if (!bundle) return;
+    const v = bundle.history[Math.min(currentYear, bundle.history.length - 1)];
+    const e = bundle.events[Math.min(currentYear, bundle.events.length - 1)] || [0,0,0];
+    const periop = bundle.periop;
+
+    const successPct = ((1 - periop.dead - periop.det) * 100).toFixed(1);
+    const compPct = (periop.det * 100).toFixed(1);
+    const dead0Pct = (periop.dead * 100).toFixed(1);
+    const alivePct = ((v[0] + v[1] + v[2]) * 100).toFixed(0);
+    const goodPct = (v[0] * 100).toFixed(0);
+    const chronicPct = (v[1] * 100).toFixed(0);
+    const repeatPct = (v[2] * 100).toFixed(0);
+    const deadPct = (v[3] * 100).toFixed(0);
+    const eventPct = ((e[0] + e[1] + e[2]) * 100).toFixed(1);
+    const deathEventPct = (e[0] * 100).toFixed(1);
+    const compEventPct = (e[1] * 100).toFixed(1);
+    const repeatEventPct = (e[2] * 100).toFixed(1);
+
+    const card = document.createElement('div');
+    card.className = 'arm-card';
+    card.innerHTML = `
+      <div class="arm-card-head" style="border-left: 3px solid ${arm.color}">
+        <div class="arm-card-dot" style="background:${arm.color}"></div>
+        <div class="arm-card-name">${arm.label}</div>
+        <div class="arm-card-src">${arm.src.split('·')[0].trim().toUpperCase()}</div>
+      </div>
+      <div class="arm-card-body">
+        <div class="stat-row"><span class="stat-label">Immediate Success</span><span class="stat-val good">${successPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Immediate Complication</span><span class="stat-val note">${compPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Immediate Death</span><span class="stat-val ${periop.dead > 0.05 ? 'warn' : ''}">${dead0Pct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Year ${currentYear} Alive</span><span class="stat-val ${alivePct > 60 ? 'good' : alivePct > 35 ? 'note' : 'warn'}">${alivePct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Good Function</span><span class="stat-val">${goodPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Chronic Complication</span><span class="stat-val">${chronicPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Repeat Intervention</span><span class="stat-val">${repeatPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Death by Year ${currentYear}</span><span class="stat-val ${deadPct > 50 ? 'warn' : ''}">${deadPct}%</span></div>
+        <div class="prob-bars">
+          <div class="pb-seg" style="width:${goodPct}%;background:${arm.color}"></div>
+          <div class="pb-seg" style="width:${chronicPct}%;background:#f59e0b"></div>
+          <div class="pb-seg" style="width:${repeatPct}%;background:#22d3ee"></div>
+          <div class="pb-seg" style="width:${deadPct}%;background:#374151"></div>
+        </div>
+        <div class="bar-legend">
+          <div class="bl-item"><div class="bl-swatch" style="background:${arm.color}"></div>Good</div>
+          <div class="bl-item"><div class="bl-swatch" style="background:#f59e0b"></div>Complication</div>
+          <div class="bl-item"><div class="bl-swatch" style="background:#22d3ee"></div>Reintervention</div>
+          <div class="bl-item"><div class="bl-swatch" style="background:#374151"></div>Death</div>
+        </div>
+        <div class="stat-row" style="margin-top:6px"><span class="stat-label">Event This Year</span><span class="stat-val">${eventPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">...Death This Year</span><span class="stat-val">${deathEventPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">...Complication This Year</span><span class="stat-val">${compEventPct}%</span></div>
+        <div class="stat-row"><span class="stat-label">...Repeat Intervention This Year</span><span class="stat-val">${repeatEventPct}%</span></div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// Condition & arm setup
+// ─────────────────────────────────────────────────────────────
+function buildCondButtons() {
+  const wrap = document.getElementById('condBtns');
+  wrap.innerHTML = '';
+  CONDITIONS.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'cond-btn' + (i === activeCondIdx ? ' active' : '');
+    b.innerHTML = `${c.label}<small>${c.sub}</small>`;
+    b.addEventListener('click', () => {
+      if (activeCondIdx === i) return;
+      activeCondIdx = i;
+      activeArmIds = new Set(CONDITIONS[i].arms.map(a => a.id));
+      stopPlay();
+      currentYear = 0;
+      buildCondButtons();
+      buildArmToggles();
+      refresh(true);
+      document.getElementById('yearSlider').value = 0;
+    });
+    wrap.appendChild(b);
+  });
+}
+
+function buildArmToggles() {
+  const wrap = document.getElementById('armToggles');
+  wrap.innerHTML = '';
+  const cond = CONDITIONS[activeCondIdx];
+  cond.arms.forEach(arm => {
+    const checked = activeArmIds.has(arm.id);
+    const row = document.createElement('label');
+    row.className = 'arm-toggle' + (checked ? ' checked' : '');
+    row.innerHTML = `
+      <input type="checkbox" ${checked ? 'checked' : ''} data-arm="${arm.id}">
+      <div class="arm-swatch" style="background:${arm.color}"></div>
+      <span class="arm-toggle-label">${arm.label}</span>
+    `;
+    row.querySelector('input').addEventListener('change', function() {
+      if (this.checked) activeArmIds.add(arm.id);
+      else activeArmIds.delete(arm.id);
+      row.classList.toggle('checked', this.checked);
+      refresh(true);
+    });
+    wrap.appendChild(row);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// Playback
+// ─────────────────────────────────────────────────────────────
+function stopPlay() {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+  document.getElementById('btnPlay').textContent = '▶ Play';
+}
+
+function startPlay() {
+  const speed = parseInt(document.getElementById('speedSlider').value);
+  stopPlay();
+  playTimer = setInterval(() => {
+    if (currentYear >= horizon) { stopPlay(); return; }
+    currentYear++;
+    document.getElementById('yearSlider').value = currentYear;
+    updateYearDisplay(currentYear);
+    updateChartToYear(currentYear);
+    renderCards();
+  }, speed);
+  document.getElementById('btnPlay').textContent = '⏸ Pause';
+}
+
+function updateYearDisplay(yr) {
+  const el = document.getElementById('yearDisp');
+  el.childNodes[0].textContent = yr;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Full refresh
+// ─────────────────────────────────────────────────────────────
+function refresh(reinit) {
+  precompute();
+  if (reinit) initChart();
+  else updateChartToYear(currentYear);
+  renderCards();
+  document.getElementById('yearSlider').max = horizon;
+  document.getElementById('srcBar').textContent = 'Sources: ' + CONDITIONS[activeCondIdx].ref;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Event wiring
+// ─────────────────────────────────────────────────────────────
+document.getElementById('btnPlay').addEventListener('click', () => {
+  if (playTimer) stopPlay();
+  else {
+    if (currentYear >= horizon) { currentYear = 0; document.getElementById('yearSlider').value = 0; }
+    startPlay();
+  }
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  stopPlay();
+  currentYear = 0;
+  document.getElementById('yearSlider').value = 0;
+  updateYearDisplay(0);
+  refresh(false);
+  updateChartToYear(0);
+  renderCards();
+});
+
+document.getElementById('yearSlider').addEventListener('input', function() {
+  stopPlay();
+  currentYear = parseInt(this.value);
+  updateYearDisplay(currentYear);
+  updateChartToYear(currentYear);
+  renderCards();
+});
+
+document.getElementById('horizSlider').addEventListener('input', function() {
+  horizon = parseInt(this.value);
+  document.getElementById('horizLabel').textContent = horizon + ' yrs';
+  currentYear = Math.min(currentYear, horizon);
+  document.getElementById('yearSlider').max = horizon;
+  document.getElementById('yearSlider').value = currentYear;
+  stopPlay();
+  refresh(true);
+});
+
+document.getElementById('speedSlider').addEventListener('input', function() {
+  document.getElementById('speedLabel').textContent = this.value + 'ms';
+  if (playTimer) { stopPlay(); startPlay(); }
+});
+
+// Chart view toggle
+document.querySelectorAll('.vtog').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.vtog').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    chartView = this.dataset.v;
+    document.getElementById('chartTitle').textContent = chartTitleFor(chartView);
+    refresh(true);
+  });
+});
+
+// Modifier toggles
+['m-age','m-dm','m-ckd','m-rx'].forEach(id => {
+  const key = { 'mage': 'age', 'mdm': 'dm', 'mckd': 'ckd', 'mrx': 'rx' }[id.replace('-', '')];
+  document.getElementById(id).addEventListener('change', function() {
+    mods[key] = this.checked;
+    stopPlay();
+    refresh(true);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// Init
+// ─────────────────────────────────────────────────────────────
+activeArmIds = new Set(CONDITIONS[0].arms.map(a => a.id));
+buildCondButtons();
+buildArmToggles();
+refresh(true);
+document.getElementById('yearSlider').value = 0;
+
+window.addEventListener('resize', () => chart && chart.resize());
+</script>
+</body>
+</html>
